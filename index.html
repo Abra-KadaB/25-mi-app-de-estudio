@@ -65,7 +65,7 @@ label.campo{display:block;margin:12px 0 4px;font-weight:600}
 .materia label{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600;cursor:pointer}
 .materia input[type=checkbox]{width:20px;height:20px;accent-color:#1d4ed8}
 .barra-inferior{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1.5px solid #dbe4fb;box-shadow:0 -4px 18px rgba(29,78,216,.10);z-index:40;padding-bottom:env(safe-area-inset-bottom)}
-.barra-inferior .inner{max-width:48rem;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+.barra-inferior .inner{max-width:48rem;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .tab{background:none;border:0;padding:10px 4px 12px;font-size:.88rem;font-weight:700;color:#5b6b8c;cursor:pointer;font-family:inherit;border-top:4px solid transparent}
 .tab .ico{display:block;font-size:1.35rem;margin-bottom:2px}
 .tab.activa{color:#1d4ed8;border-top-color:#f5b301}
@@ -151,7 +151,7 @@ maestro:[["semana","📚","Semana"],["tarea","✏️","Dejar tarea"],["alumnos",
 directivo:[["tablero","📊","Tablero"],["alumnos","🧑‍🎓","Alumnos"],["gestion","🛠️","Gestión"],["ruta","🚀","Ruta 2030"]]};
 let rol='alumno',grado=1,semana=1,tab='semana';
 const $=id=>document.getElementById(id);
-const store=(k,v)=>v===undefined?JSON.parse(localStorage.getItem('est25_'+k)||'null'):localStorage.setItem('est25_'+k,JSON.stringify(v));
+const store=(k,v)=>{if(v!==undefined){try{localStorage.setItem('est25_'+k,JSON.stringify(v))}catch(e){}return}try{return JSON.parse(localStorage.getItem('est25_'+k)||'null')}catch(e){return null}};
 
 /* ===== Supabase escolar (solo tareas, sin nombres de alumnos) =====
    Pegar aquí la URL del proyecto y la clave pública anon/publishable.
@@ -159,7 +159,8 @@ const store=(k,v)=>v===undefined?JSON.parse(localStorage.getItem('est25_'+k)||'n
 const SUPABASE_URL='https://kiisbsodpfujrqlmwxgw.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_jD3L_MKLaR72ZY_EgwW_JA_fP_2LFlI'; // clave pública publishable
 const supabaseListo=()=>Boolean(SUPABASE_URL&&SUPABASE_ANON_KEY);
-let sesionMaestro=JSON.parse(sessionStorage.getItem('est25_sesion')||'null');
+let sesionMaestro=null;try{sesionMaestro=JSON.parse(sessionStorage.getItem('est25_sesion')||'null')}catch(e){}
+if(sesionMaestro&&sesionMaestro.expires_at&&sesionMaestro.expires_at*1000<Date.now()){sesionMaestro=null;sessionStorage.removeItem('est25_sesion')}
 async function sbFetch(path,opts={}){
   const r=await fetch(SUPABASE_URL+path,{...opts,headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+(sesionMaestro?.access_token||SUPABASE_ANON_KEY),'Content-Type':'application/json',...(opts.headers||{})}});
   if(!r.ok)throw new Error('Supabase '+r.status+': '+(await r.text()).slice(0,200));
@@ -171,7 +172,7 @@ async function cargarTareasRemotas(){
     const filas=await sbFetch('/rest/v1/tareas?select=grado,materia,semana,titulo,instrucciones,entrega,producto');
     const tareas={};
     for(const t of filas)tareas[t.grado+'-'+t.semana+'-'+t.materia]={titulo:t.titulo,instrucciones:t.instrucciones||'',entrega:t.entrega||'',producto:t.producto||'',remota:true};
-    store('tareas',tareas);render();
+    store('tareas',tareas);if(!(tab==='tarea'&&$('tt')&&$('tt').value))render();
   }catch(e){console.warn('Tareas remotas:',e.message)}
 }
 async function loginMaestro(){
@@ -187,13 +188,19 @@ async function loginMaestro(){
 function logoutMaestro(){sesionMaestro=null;sessionStorage.removeItem('est25_sesion');render()}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function pedir(r){
+function pedir(r){
   if(rol===r)return;
-  const p=prompt('Contraseña de '+(r==='maestro'?'Maestros':'Directivos'));
-  if(p===null)return;
-  const guardada=store('pw_'+r);
+  mostrarModal(`<h2>🔒 Área de ${r==='maestro'?'Maestros':'Directivos'}</h2>
+  <label class="campo" for="pwArea">Contraseña</label>
+  <input id="pwArea" type="password" autocomplete="current-password" style="width:100%" onkeydown="if(event.key==='Enter')confirmarArea('${r}')">
+  <div><button type="button" class="btn" onclick="confirmarArea('${r}')">Entrar</button>
+  <button type="button" class="btn ghost" onclick="cerrarModal()">Cancelar</button></div>`);
+  setTimeout(()=>{const i=$('pwArea');if(i)i.focus()},50);
+}
+async function confirmarArea(r){
+  const p=$('pwArea').value;const guardada=store('pw_'+r);
   const ok=guardada?await sha(p)===guardada:await sha(p)===HASH[r];
-  if(ok){rol=r;tab=TABS[r][0][0];render()}else alert('Contraseña incorrecta');
+  if(ok){cerrarModal();rol=r;tab=TABS[r][0][0];render()}else alert('Contraseña incorrecta');
 }
 function area(r){if(r==='alumno'){rol='alumno';tab='semana';render()}else pedir(r)}
 function salir(){rol='alumno';tab='semana';render()}
@@ -341,9 +348,9 @@ function altaAlumno(){
 function borrarAlumno(id){const a=alumnos().find(x=>x.id===id);if(!a||!confirm('¿Dar de baja a '+a.nombre+'? Se borra también su avance en este dispositivo.'))return;
   store('alumnos',alumnos().filter(x=>x.id!==id));const av=store('avanceAlumnos')||{};delete av[id];store('avanceAlumnos',av);
   if(store('alumnoActivo')===id)store('alumnoActivo',null);render();}
-function elegirAlumno(id){store('alumnoActivo',id||null);render()}
+function elegirAlumno(id){store('alumnoActivo',id||null);const a=alumnoActivo();if(a)grado=a.grado;render()}
 function vistaTablero(){
-  const av=store('avance')||{};const n=Object.values(av).filter(Boolean).length;
+  const av=store('avance')||{};let n=Object.values(av).filter(Boolean).length;const ava=store('avanceAlumnos')||{};for(const id in ava)n+=Object.values(ava[id]||{}).filter(Boolean).length;
   const tareas=store('tareas')||{};const nt=Object.keys(tareas).length;const na=alumnos().length;
   return `<section class="card"><h2>Tablero Directivos</h2>
   <div class="ruta">
@@ -430,7 +437,7 @@ function reiniciarAvance(){if(confirm('¿Reiniciar todo tu avance guardado en es
   if(act){const av=store('avanceAlumnos')||{};av[act.id]={};store('avanceAlumnos',av)}else store('avance',{});
   render()}}
 async function guardarTarea(){
-  const m=$('tm').value;const datos={titulo:$('tt').value||'Tarea',instrucciones:$('ti').value,entrega:$('tf').value||null,producto:$('tp').value};
+  const m=$('tm').value;if(!$('tt').value.trim())return alert('Escribe el título de la tarea.');const datos={titulo:$('tt').value.trim(),instrucciones:$('ti').value,entrega:$('tf').value||null,producto:$('tp').value};
   if(supabaseListo()){
     if(!sesionMaestro)return alert('Primero inicia sesión de maestro para publicar en todos los celulares.');
     try{await sbFetch('/rest/v1/tareas?on_conflict=grado,materia,semana',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({grado,materia:m,semana,...datos})});
@@ -441,6 +448,7 @@ async function guardarTarea(){
   store('tareas',tareas);alert('Guardado en este dispositivo.');render();
 }
 async function borrarTarea(k){
+  if(supabaseListo()&&!sesionMaestro)return alert('Inicia sesión de maestro para borrar la tarea publicada.');
   if(supabaseListo()&&sesionMaestro){
     const [g,sem,...resto]=k.split('-');
     try{await sbFetch('/rest/v1/tareas?grado=eq.'+g+'&semana=eq.'+sem+'&materia=eq.'+encodeURIComponent(resto.join('-')),{method:'DELETE',headers:{Prefer:'return=minimal'}});await cargarTareasRemotas();return}
@@ -492,6 +500,27 @@ function explorarMateria(campo,m){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarModal()});
 render();cargarTareasRemotas();
+(function(){
+  const hsh=new URLSearchParams(location.hash.replace(/^#/,''));
+  const token=hsh.get('access_token'),tipo=hsh.get('type');
+  if(token&&(tipo==='recovery'||tipo==='invite'||tipo==='signup')){
+    history.replaceState(null,'',location.pathname+location.search);
+    mostrarModal(`<h2>🔑 Define tu contraseña de maestro</h2>
+    <p>Escribe tu contraseña nueva para publicar tareas en todos los celulares.</p>
+    <label class="campo" for="pwNueva">Contraseña nueva (mínimo 8 caracteres)</label>
+    <input id="pwNueva" type="password" autocomplete="new-password" style="width:100%">
+    <div><button type="button" class="btn amarillo" onclick="definirPwMaestro('${token}')">Guardar contraseña</button></div>`);
+  }
+})();
+async function definirPwMaestro(token){
+  const pw=$('pwNueva').value;
+  if(pw.length<8)return alert('Usa al menos 8 caracteres.');
+  try{
+    const r=await fetch(SUPABASE_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+    if(!r.ok)throw new Error('El enlace venció; pide uno nuevo.');
+    cerrarModal();alert('Contraseña guardada. Entra a Maestros → Dejar tarea e inicia sesión con tu correo.');
+  }catch(e){alert(e.message)}
+}
 /* PWA: instalación */
 let promptInstalar=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstalar=e;$('instalarNota').textContent='Tu navegador permite instalarla como app.'});

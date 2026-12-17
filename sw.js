@@ -1,5 +1,5 @@
 /* EST25 - Mi App de Estudio: service worker básico (cache-first) */
-const CACHE = 'est25-v2';
+const CACHE = 'est25-v3';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -18,6 +18,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const esHtml = event.request.mode === 'navigate' || event.request.url.endsWith('/index.html') || event.request.url.endsWith('/');
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((guardado) => {
       const red = fetch(event.request)
@@ -29,7 +30,7 @@ self.addEventListener('fetch', (event) => {
           return respuesta;
         })
         .catch(() => guardado);
-      return guardado || red;
+      return esHtml ? red.catch(() => guardado) : (guardado || red);
     })
   );
 });
