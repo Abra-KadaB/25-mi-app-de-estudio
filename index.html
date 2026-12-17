@@ -147,8 +147,8 @@ const COLORES={
 "De lo Humano y lo Comunitario":"#7c3aed"};
 const TABS={
 alumno:[["semana","📚","Mi semana"],["explorar","🧭","Explorar"],["avance","📈","Mi avance"]],
-maestro:[["semana","📚","Semana"],["tarea","✏️","Dejar tarea"],["explorar","🧭","Explorar"]],
-directivo:[["tablero","📊","Tablero"],["gestion","🛠️","Gestión"],["ruta","🚀","Ruta 2030"]]};
+maestro:[["semana","📚","Semana"],["tarea","✏️","Dejar tarea"],["alumnos","🧑‍🎓","Alumnos"],["explorar","🧭","Explorar"]],
+directivo:[["tablero","📊","Tablero"],["alumnos","🧑‍🎓","Alumnos"],["gestion","🛠️","Gestión"],["ruta","🚀","Ruta 2030"]]};
 let rol='alumno',grado=1,semana=1,tab='semana';
 const $=id=>document.getElementById(id);
 const store=(k,v)=>v===undefined?JSON.parse(localStorage.getItem('est25_'+k)||'null'):localStorage.setItem('est25_'+k,JSON.stringify(v));
@@ -168,7 +168,14 @@ function irTab(t){tab=t;render();window.scrollTo({top:0,behavior:'smooth'})}
 function tema(m){const t=TEMAS[m]||["Tema del Programa Sintético Fase 6"];return t[(semana-1)%t.length]}
 function materias(){let out=[];for(const c in CAMPOS)for(const m of CAMPOS[c]){if(m==='Biología'&&grado!==1)continue;if(m==='Física'&&grado!==2)continue;if(m==='Química'&&grado!==3)continue;out.push([c,m])}return out}
 function clave(m){return grado+'-'+semana+'-'+m}
-function avanceSemana(){const av=store('avance')||{};const ms=materias();const hechas=ms.filter(([,m])=>av[clave(m)]).length;return{hechas,total:ms.length,pct:ms.length?Math.round(hechas/ms.length*100):0}}
+function alumnos(){return store('alumnos')||[]}
+function alumnoActivo(){const id=store('alumnoActivo');return alumnos().find(a=>a.id===id)||null}
+function avanceDe(id){const av=store('avanceAlumnos')||{};if(id&&av[id])return av[id];if(!id)return store('avance')||{};return{}}
+function avanceActual(){const a=alumnoActivo();return avanceDe(a?a.id:null)}
+function materiasGrado(g){let out=[];for(const c in CAMPOS)for(const m of CAMPOS[c]){if(m==='Biología'&&g!==1)continue;if(m==='Física'&&g!==2)continue;if(m==='Química'&&g!==3)continue;out.push(m)}return out}
+function pctAlumno(a){const av=avanceDe(a.id);const ms=materiasGrado(a.grado);let t=0,h=0;for(let sem=1;sem<=40;sem++)for(const m of ms){t++;if(av[a.grado+'-'+sem+'-'+m])h++}return{hechas:h,total:t,pct:t?Math.round(h/t*100):0}}
+function pctSemanaAlumno(a){const av=avanceDe(a.id);const ms=materiasGrado(a.grado);const h=ms.filter(m=>av[a.grado+'-'+semana+'-'+m]).length;return{hechas:h,total:ms.length,pct:ms.length?Math.round(h/ms.length*100):0}}
+function avanceSemana(){const av=avanceActual();const ms=materias();const hechas=ms.filter(([,m])=>av[clave(m)]).length;return{hechas,total:ms.length,pct:ms.length?Math.round(hechas/ms.length*100):0}}
 function anillo(pct){
   const r=44,c=2*Math.PI*r;
   return `<div class="anillo" role="img" aria-label="Avance de la semana: ${pct} por ciento">
@@ -188,10 +195,12 @@ function controles(){
   </section>`;
 }
 function vistaSemana(){
-  const a=avanceSemana();const tareas=store('tareas')||{};const avance=store('avance')||{};
+  const a=avanceSemana();const tareas=store('tareas')||{};const avance=avanceActual();const act=alumnoActivo();
   let h=controles()+`<section class="card"><div class="semana-head">${anillo(a.pct)}
   <div><h2>${rol==='alumno'?'Mi semana':'Semana'} ${semana} · ${grado}º grado</h2>
-  <p style="margin:0;color:#5b6b8c">${a.hechas} de ${a.total} materias terminadas. Toca una materia para ver el tema de la semana.</p></div></div>
+  <p style="margin:0;color:#5b6b8c">${a.hechas} de ${a.total} materias terminadas. Toca una materia para ver el tema de la semana.</p>
+  ${rol==='alumno'?`<label class="campo" for="soy">Soy (elige tu nombre para guardar tu avance)</label><select id="soy" onchange="elegirAlumno(this.value)"><option value="">— Elige tu nombre —</option>${alumnos().filter(x=>x.grado===grado).map(x=>`<option value="${x.id}" ${act&&act.id===x.id?'selected':''}>${esc(x.nombre)} · ${x.grado}º ${esc(x.grupo)}</option>`).join('')}</select>${alumnos().filter(x=>x.grado===grado).length?'':'<p class="aviso">Aún no hay alumnos registrados en este grado; tu maestro te da de alta en Maestros → Alumnos.</p>'}`:''}
+  </div></div>
   <div class="grid">`;
   for(const [campo,m] of materias()){
     const t=tareas[clave(m)];const color=COLORES[campo]||'#1d4ed8';
@@ -219,7 +228,7 @@ function vistaExplorar(){
   return h+'</section>';
 }
 function vistaAvance(){
-  const av=store('avance')||{};
+  const av=avanceActual();const act=alumnoActivo();
   let total=0,hechas=0,filas='';
   for(const campo in CAMPOS){
     const ms=CAMPOS[campo].filter(m=>!(m==='Biología'&&grado!==1)&&!(m==='Física'&&grado!==2)&&!(m==='Química'&&grado!==3));
@@ -232,7 +241,7 @@ function vistaAvance(){
   }
   const pct=total?Math.round(hechas/total*100):0;
   return controles()+`<section class="card"><div class="semana-head">${anillo(pct)}
-  <div><h2>Mi avance · ${grado}º grado</h2>
+  <div><h2>Mi avance${act?' · '+esc(act.nombre)+' · '+act.grado+'º '+esc(act.grupo):''} · ${grado}º grado</h2>
   <p style="margin:0;color:#5b6b8c">${hechas} actividades terminadas de ${total} en las 40 semanas. Se guarda en este dispositivo.</p></div></div>
   <div style="margin-top:18px">${filas}</div>
   <button type="button" class="btn ghost" onclick="reiniciarAvance()">Reiniciar mi avance</button></section>`;
@@ -259,13 +268,50 @@ function vistaTarea(){
   ${lista?`<h3>Tareas guardadas</h3><div class="grid">${lista}</div>`:''}
   </section>`;
 }
+let filtroGrupo='';
+function vistaAlumnos(){
+  const lista=alumnos().filter(a=>a.grado===grado&&(!filtroGrupo||a.grupo===filtroGrupo)).sort((x,y)=>x.grupo.localeCompare(y.grupo)||x.nombre.localeCompare(y.nombre));
+  const grupos=[...new Set(alumnos().filter(a=>a.grado===grado).map(a=>a.grupo))].sort();
+  const filas=lista.map(a=>{const p=pctAlumno(a);const ps=pctSemanaAlumno(a);
+    return `<div class="materia" style="border-left-color:#15915f;cursor:default"><h3 style="margin-top:0">${esc(a.nombre)}</h3>
+    <p>${a.grado}º · Grupo ${esc(a.grupo)} · Semana ${semana}: <b>${ps.hechas}/${ps.total} (${ps.pct}%)</b> · Ciclo: <b>${p.hechas}/${p.total} (${p.pct}%)</b></p>
+    <div class="progreso"><div style="width:${p.pct}%;background:#15915f"></div></div>
+    <button type="button" class="btn ghost" onclick="borrarAlumno('${a.id}')">Dar de baja</button></div>`}).join('');
+  return controles()+`<section class="card"><h2>Registro de alumnos · ${grado}º grado</h2>
+  <p>Solo nombre completo, grado y grupo. Sin datos sensibles extra. El avance de cada alumno se liga a las actividades que marca en Mi semana eligiendo su nombre.</p>
+  <label class="campo" for="an">Nombre completo del alumno</label>
+  <input id="an" placeholder="Apellido paterno Apellido materno Nombre(s)" style="width:100%">
+  <label class="campo" for="ag">Grado</label>
+  <select id="ag">${[1,2,3].map(g=>`<option value="${g}" ${g===grado?'selected':''}>${g}º</option>`).join('')}</select>
+  <label class="campo" for="agr">Grupo</label>
+  <input id="agr" placeholder="A, B, C…" maxlength="3" style="width:120px;text-transform:uppercase">
+  <div><button type="button" class="btn amarillo" onclick="altaAlumno()">Dar de alta alumno</button></div>
+  <h3>Lista ${grado}º (${lista.length})</h3>
+  <label class="campo" for="fg">Filtrar por grupo</label>
+  <select id="fg" onchange="filtroGrupo=this.value;render()"><option value="">Todos</option>${grupos.map(g=>`<option ${g===filtroGrupo?'selected':''}>${esc(g)}</option>`).join('')}</select>
+  ${filas?`<div class="grid" style="margin-top:14px">${filas}</div>`:'<p class="aviso">Todavía no hay alumnos registrados en este grado/grupo.</p>'}
+  <p class="aviso">Se guarda en este dispositivo/navegador; para compartir el registro entre equipos se conectará la base de datos escolar.</p>
+  </section>`;
+}
+function altaAlumno(){
+  const nombre=$('an').value.trim().replace(/\s+/g,' ');const g=+$('ag').value;const grupo=$('agr').value.trim().toUpperCase();
+  if(!nombre||!grupo)return alert('Escribe nombre completo y grupo.');
+  const lista=alumnos();
+  if(lista.some(a=>a.nombre.toLowerCase()===nombre.toLowerCase()&&a.grado===g&&a.grupo===grupo))return alert('Ese alumno ya está registrado en ese grado y grupo.');
+  lista.push({id:'a'+Date.now().toString(36),nombre,grado:g,grupo});store('alumnos',lista);grado=g;alert('Alumno registrado: '+nombre+' · '+g+'º '+grupo);render();
+}
+function borrarAlumno(id){const a=alumnos().find(x=>x.id===id);if(!a||!confirm('¿Dar de baja a '+a.nombre+'? Se borra también su avance en este dispositivo.'))return;
+  store('alumnos',alumnos().filter(x=>x.id!==id));const av=store('avanceAlumnos')||{};delete av[id];store('avanceAlumnos',av);
+  if(store('alumnoActivo')===id)store('alumnoActivo',null);render();}
+function elegirAlumno(id){store('alumnoActivo',id||null);render()}
 function vistaTablero(){
   const av=store('avance')||{};const n=Object.values(av).filter(Boolean).length;
-  const tareas=store('tareas')||{};const nt=Object.keys(tareas).length;
+  const tareas=store('tareas')||{};const nt=Object.keys(tareas).length;const na=alumnos().length;
   return `<section class="card"><h2>Tablero Directivos</h2>
   <div class="ruta">
     <div class="paso"><b>${n}</b>actividades marcadas en este dispositivo</div>
     <div class="paso"><b>${nt}</b>tareas dejadas por maestros</div>
+    <div class="paso"><b>${na}</b>alumnos registrados</div>
     <div class="paso"><b>40</b>semanas por grado (1º a 3º)</div>
     <div class="paso"><b>4</b>campos formativos Fase 6</div>
   </div>
@@ -307,11 +353,16 @@ function render(){
     :`Sesión: <b>${rol==='maestro'?'Maestros':'Directivos'}</b> <button type="button" class="btn ghost" style="padding:6px 14px" onclick="salir()">Salir del área</button>`;
   $('tabs').innerHTML=TABS[rol].map(([t,ico,nombre])=>
     `<button type="button" class="tab ${tab===t?'activa':''}" onclick="irTab('${t}')"><span class="ico">${ico}</span>${nombre}</button>`).join('');
-  const vistas={semana:vistaSemana,explorar:vistaExplorar,avance:vistaAvance,tarea:vistaTarea,tablero:vistaTablero,gestion:vistaGestion,ruta:vistaRuta};
+  const vistas={semana:vistaSemana,explorar:vistaExplorar,avance:vistaAvance,tarea:vistaTarea,alumnos:vistaAlumnos,tablero:vistaTablero,gestion:vistaGestion,ruta:vistaRuta};
   $('app').innerHTML=(vistas[tab]||vistaSemana)();
 }
-function marcar(k,v){const a=store('avance')||{};a[k]=v;store('avance',a);render()}
-function reiniciarAvance(){if(confirm('¿Reiniciar todo tu avance guardado en este dispositivo?')){store('avance',{});render()}}
+function marcar(k,v){const act=alumnoActivo();
+  if(act){const av=store('avanceAlumnos')||{};av[act.id]=av[act.id]||{};av[act.id][k]=v;store('avanceAlumnos',av)}
+  else{const a=store('avance')||{};a[k]=v;store('avance',a)}
+  render()}
+function reiniciarAvance(){if(confirm('¿Reiniciar todo tu avance guardado en este dispositivo?')){const act=alumnoActivo();
+  if(act){const av=store('avanceAlumnos')||{};av[act.id]={};store('avanceAlumnos',av)}else store('avance',{});
+  render()}}
 function guardarTarea(){
   const m=$('tm').value;const tareas=store('tareas')||{};
   tareas[clave(m)]={titulo:$('tt').value||'Tarea',instrucciones:$('ti').value,entrega:$('tf').value,producto:$('tp').value};
@@ -335,7 +386,7 @@ function abrir(m){
   const campo=Object.keys(CAMPOS).find(c=>CAMPOS[c].includes(m))||'';
   const color=COLORES[campo]||'#1d4ed8';
   const tareas=store('tareas')||{};const t=tareas[clave(m)];
-  const avance=store('avance')||{};
+  const avance=avanceActual();
   mostrarModal(`<span class="tag" style="background:${color}">${esc(campo)}</span>
   <h2 style="margin-top:10px">${esc(m)} · Semana ${semana} · ${grado}º</h2>
   ${t?`<p class="ok">📌 Lo solicitado por tu maestro: <b>${esc(t.titulo)}</b></p><p>${esc(t.instrucciones||'')}</p><p>Entrega: ${esc(t.entrega||'—')} · Producto esperado: ${esc(t.producto||'—')}</p>`
