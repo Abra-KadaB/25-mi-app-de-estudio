@@ -146,8 +146,8 @@ const COLORES={
 "Ética, Naturaleza y Sociedades":"#15915f",
 "De lo Humano y lo Comunitario":"#7c3aed"};
 const TABS={
-alumno:[["semana","📚","Mi semana"],["explorar","🧭","Explorar"],["avance","📈","Mi avance"]],
-maestro:[["semana","📚","Semana"],["tarea","✏️","Dejar tarea"],["alumnos","🧑‍🎓","Alumnos"],["explorar","🧭","Explorar"]],
+alumno:[["semana","📚","Mi semana"],["explorar","🧭","Explorar"],["avance","📈","Mi avance"],["prompts","🤖","Prompts IA"]],
+maestro:[["semana","📚","Semana"],["tarea","✏️","Dejar tarea"],["alumnos","🧑‍🎓","Alumnos"],["explorar","🧭","Explorar"],["prompts","🤖","Prompts IA"]],
 directivo:[["tablero","📊","Tablero"],["alumnos","🧑‍🎓","Alumnos"],["gestion","🛠️","Gestión"],["ruta","🚀","Ruta 2030"]]};
 let rol='alumno',grado=1,semana=1,tab='semana';
 const $=id=>document.getElementById(id);
@@ -382,6 +382,34 @@ function vistaRuta(){
   <p>Puentes entre el Programa Sintético Fase 6 (SEP) y la IA como herramienta de estudio, con actualización anual de clases, contenidos animados y analítica de uso por grados, materias y disciplinas.</p>
   </section>`;
 }
+
+const PROMPTS_ALUMNO=[
+["Tutor socrático (no me des la respuesta)","Actúa como mi tutor socrático de secundaria. Estoy en [grado]º y estudio [materia], tema: [tema]. No me des la respuesta hecha: hazme una pregunta a la vez, dame pistas pequeñas y corrige mi razonamiento hasta que yo llegue a la respuesta. Al final, pídeme que lo explique con mis palabras."],
+["Explícame como si tuviera 12 años","Explícame el tema [tema] de [materia] como si tuviera 12 años: primero una idea sencilla con un ejemplo de la vida diaria, luego la explicación formal en 5 pasos, y al final 3 preguntas cortas para comprobar si entendí. No respondas las preguntas tú."],
+["Ayúdame a estudiar para el examen","Soy alumno de [grado]º de secundaria. Hazme un cuestionario de práctica de [materia] sobre [tema]: una pregunta a la vez, espera mi respuesta, dime si está bien y por qué, y sube la dificultad poco a poco. Al final dame un resumen de lo que debo repasar."],
+["Revisa mi tarea sin hacérmela","Revisa mi tarea de [materia] sin reescribirla: señala errores, dime qué mejorar y dame un ejemplo distinto al mío. Mi tarea es: [pega tu tarea]. Termina preguntándome qué voy a corregir primero."]];
+const PROMPTS_MAESTRO=[
+["Planeación semanal Fase 6","Actúa como diseñador instruccional de la Nueva Escuela Mexicana. Para [grado]º de secundaria, disciplina [materia], semana [número], tema [tema] del Programa Sintético Fase 6: propón PDA, propósito, secuencia de 3 sesiones (inicio, desarrollo, cierre), actividades, producto esperado y evaluación formativa. Incluye un uso responsable de IA en clase."],
+["Rúbrica y evidencias","Crea una rúbrica de 4 niveles para evaluar [producto] de [materia] en [grado]º, alineada a Fase 6, con criterios observables, evidencias a registrar y retroalimentación sugerida para cada nivel."],
+["Actividad diferenciada","Diseña la misma actividad de [tema] en 3 niveles (apoyo, estándar y reto) para [grado]º de secundaria, con instrucciones claras para el alumno, materiales accesibles y una pregunta de cierre metacognitiva."],
+["Prompt seguro para mis alumnos","Redacta un prompt institucional seguro para que mis alumnos de [grado]º usen IA como tutor socrático en [materia] sin que les resuelva la tarea: debe pedir pistas, preguntas guía y explicación con sus palabras."]];
+function tarjetaPrompt(titulo,texto,i,grupo){
+  return `<div class="materia" style="border-left-color:#2563eb;cursor:default"><h3 style="margin-top:0">${esc(titulo)}</h3>
+  <p style="white-space:pre-wrap">${esc(texto)}</p>
+  <button type="button" class="btn" onclick="copiarPrompt('${grupo}',${i})">📋 Copiar prompt</button></div>`;
+}
+function vistaPrompts(){
+  return `<section class="card"><h2>🤖 Prompts para usar la IA</h2>
+  <p>Copia un prompt, pégalo en tu IA y cambia lo que va entre [corchetes]. La IA es herramienta de estudio: pregunta, da pistas y ayuda a pensar; no hace la tarea por ti.</p>
+  <h3>🎒 Para el alumno</h3><div class="grid">${PROMPTS_ALUMNO.map((p,i)=>tarjetaPrompt(p[0],p[1],i,'alumno')).join('')}</div>
+  <h3>👩‍🏫 Para el maestro</h3><div class="grid">${PROMPTS_MAESTRO.map((p,i)=>tarjetaPrompt(p[0],p[1],i,'maestro')).join('')}</div>
+  </section>`;
+}
+async function copiarPrompt(grupo,i){
+  const texto=(grupo==='alumno'?PROMPTS_ALUMNO:PROMPTS_MAESTRO)[i][1];
+  try{await navigator.clipboard.writeText(texto);alert('Prompt copiado. Pégalo en tu IA y cambia los [corchetes].')}
+  catch(e){prompt('Copia el prompt:',texto)}
+}
 function render(){
   const defs=[['alumno','🎒','Alumnos','sin contraseña'],['maestro','👩‍🏫','Maestros','🔒 con contraseña'],['directivo','🏫','Directivos','🔒 con contraseña']];
   $('areas').innerHTML=defs.map(([r,ico,nombre,candado])=>
@@ -391,7 +419,7 @@ function render(){
     :`Sesión: <b>${rol==='maestro'?'Maestros':'Directivos'}</b> <button type="button" class="btn ghost" style="padding:6px 14px" onclick="salir()">Salir del área</button>`;
   $('tabs').innerHTML=TABS[rol].map(([t,ico,nombre])=>
     `<button type="button" class="tab ${tab===t?'activa':''}" onclick="irTab('${t}')"><span class="ico">${ico}</span>${nombre}</button>`).join('');
-  const vistas={semana:vistaSemana,explorar:vistaExplorar,avance:vistaAvance,tarea:vistaTarea,alumnos:vistaAlumnos,tablero:vistaTablero,gestion:vistaGestion,ruta:vistaRuta};
+  const vistas={semana:vistaSemana,explorar:vistaExplorar,avance:vistaAvance,tarea:vistaTarea,alumnos:vistaAlumnos,tablero:vistaTablero,gestion:vistaGestion,ruta:vistaRuta,prompts:vistaPrompts};
   $('app').innerHTML=(vistas[tab]||vistaSemana)();
 }
 function marcar(k,v){const act=alumnoActivo();
